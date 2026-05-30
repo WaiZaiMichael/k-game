@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>♦ 階磚 K - 玩家傳送器 ♦</title>
+    <style>
+        body { font-family: Arial, sans-serif; background-color: #1a1a1a; color: #fff; text-align: center; padding: 20px; }
+        .card { max-width: 400px; margin: 20px auto; background: #2b2b2b; padding: 20px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        input { width: 80%; padding: 12px; margin: 10px 0; font-size: 18px; border-radius: 5px; border: 1px solid #444; background: #222; color: #fff; text-align: center;}
+        button { width: 85%; padding: 12px; font-size: 18px; background: #e50914; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: bold;}
+        button:disabled { background: #555; cursor: not-allowed; }
+        #statusInfo { font-weight: bold; color: #ffcc00; margin: 15px 0; }
+    </style>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+</head>
+<body>
+
+<div class="card">
+    <h2>♦ 階磚 K 玩家終端 ♦</h2>
+    
+    <div id="loginArea">
+        <p>請輸入你的玩家代號（名字）：</p>
+        <input type="text" id="playerName" placeholder="例如：苣屋 / 有栖">
+        <button onclick="joinGame()">登入遊戲會場</button>
+    </div>
+
+    <div id="gameArea" style="display: none;">
+        <h3 id="welcomeMsg"></h3>
+        <div id="statusInfo">等待主持人開始...</div>
+        
+        <div id="inputSection" style="display: none;">
+            <p>請輸入 0 - 100 之間的整數：</p>
+            <input type="number" id="myNumber" min="0" max="100" placeholder="0-100">
+            <button id="submitBtn" onclick="submitNumber()">鎖定數字</button>
+        </div>
+    </div>
+</div>
+
+<script>
+      const firebaseConfig = {
+  apiKey: "AIzaSyC6r7C3CAN8QnLH7qCRy3gnBIRTPMEWNPM",
+  authDomain: "alice-borderland-k.firebaseapp.com",
+  databaseURL: "https://alice-borderland-k-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "alice-borderland-k",
+  storageBucket: "alice-borderland-k.firebasestorage.app",
+  messagingSenderId: "483900403059",
+  appId: "1:483900403059:web:9efab015e2a6478e542906",
+  measurementId: "G-RLFKHK4L4X"
+};
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    
+    let myName = "";
+
+    function joinGame() {
+        myName = document.getElementById('playerName').value.trim();
+        if (!myName) { alert("請輸入名字！"); return; }
+
+        // 檢查名字是否已被佔用，或直接初始化
+        db.ref(`game/players/${myName}`).once('value', (snapshot) => {
+            if (snapshot.exists()) {
+                alert("這個名字在會場中已存在，請換一個！");
+            } else {
+                // 初始化玩家數據（分數從 0 開始，到 -10 淘汰）
+                db.ref(`game/players/${myName}`).set({
+                    score: 0,
+                    currentMove: ""
+                }).then(() => {
+                    document.getElementById('loginArea').style.display = 'none';
+                    document.getElementById('gameArea').style.display = 'block';
+                    document.getElementById('welcomeMsg').innerText = `參賽者：${myName}`;
+                    listenToGameStatus();
+                });
+            }
+        });
+    }
+
+    function listenToGameStatus() {
+        // 監聽自己的生存狀態
+        db.ref(`game/players/${myName}`).on('value', (snapshot) => {
+            let data = snapshot.val();
+            if (data && data.score <= -10) {
+                document.getElementById('gameArea').innerHTML = "<h1 style='color:red;'>💀 你已被王水處刑（淘汰）</h1>";
+            }
+        });
+
+        // 監聽遊戲回合狀態
+        db.ref('game/status').on('value', (snapshot) => {
+            let status = snapshot.val();
+            let info = document.getElementById('statusInfo');
+            let inputSec = document.getElementById('inputSection');
+            let submitBtn = document.getElementById('submitBtn');
+
+            if (status === 'RUNNING') {
+                info.innerText = "🚨 閘門已開！請在時限內提交數字！";
+                inputSec.style.display = 'block';
+                submitBtn.disabled = false;
+                submitBtn.innerText = "鎖定數字";
+            } else if (status === 'CALCULATING') {
+                info.innerText = "⏳ 截止時間到！正在計算天秤結果...";
+                inputSec.style.display = 'none';
+            } else {
+                info.innerText = "☕ 等待下一輪開始...";
+                inputSec.style.display = 'none';
+                document.getElementById('myNumber').value = ""; // 清空輸入框
+            }
+        });
+    }
+
+    function submitNumber() {
+        let numInput = document.getElementById('myNumber').value;
+        let num = parseInt(numInput);
+
+        if (isNaN(num) || num < 0 || num > 100) {
+            alert("請輸入 0 到 100 之間的有效整數！");
+            return;
+        }
+
+        // 上傳數字到資料庫
+        db.ref(`game/players/${myName}/currentMove`).set(num).then(() => {
+            let submitBtn = document.getElementById('submitBtn');
+            submitBtn.disabled = true;
+            submitBtn.innerText = "已鎖定！等待開牌...";
+        });
+    }
+</script>
+</body>
+</html>
